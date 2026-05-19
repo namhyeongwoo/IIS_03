@@ -1,0 +1,1007 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>A* Heuristic Comparison</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#f6f8fa;--bg2:#ffffff;--bg3:#f0f2f5;
+  --bd:#d0d7de;--bd2:#e4e8ec;
+  --fg:#1f2328;--mt:#57606a;--dm:#8c959f;
+  --ac:#0969da;--gr:#1a7f37;--yl:#9a6700;--rd:#cf222e;--pu:#8250df;
+}
+body{background:var(--bg);color:var(--fg);font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;font-size:13px;height:100vh;display:flex;flex-direction:column;overflow:hidden}
+
+/* ── topbar ── */
+#topbar{display:flex;align-items:center;gap:10px;padding:7px 14px;border-bottom:1px solid var(--bd);flex-shrink:0;background:var(--bg2)}
+#topbar h1{font-size:13px;font-weight:700;white-space:nowrap}
+.mbtnw{display:flex;gap:2px;background:var(--bg3);border:1px solid var(--bd);border-radius:7px;padding:2px}
+.mbtn{background:none;border:none;color:var(--mt);padding:4px 13px;border-radius:5px;cursor:pointer;font-size:12px;font-weight:500;transition:all .12s}
+.mbtn.on{background:var(--bg2);color:var(--fg);box-shadow:0 1px 3px rgba(0,0,0,.1)}
+.mbtn:hover:not(.on){color:var(--fg)}
+.spacer{flex:1}
+.badge{background:var(--bg3);border:1px solid var(--bd);border-radius:20px;padding:3px 10px;font-size:11px;color:var(--mt);white-space:nowrap;font-weight:500}
+#h-selector{display:flex;align-items:center;gap:4px}
+#h-selector label{font-size:11px;color:var(--dm)}
+.hbtn{background:var(--bg3);border:1px solid var(--bd);color:var(--mt);padding:3px 11px;border-radius:6px;cursor:pointer;font-size:11px;font-weight:600;transition:all .12s}
+.hbtn:hover:not(.on){border-color:var(--ac);color:var(--ac)}
+.hbtn.on{border-color:var(--ac);color:var(--ac);background:#dbeafe}
+.hbtn.inadm.on{border-color:var(--rd);color:var(--rd);background:#fee2e2}
+.hbtn.inadm:hover:not(.on){border-color:var(--rd);color:var(--rd)}
+
+/* ── stats strip ── */
+#stats-strip{display:none;border-bottom:1px solid var(--bd);flex-shrink:0;background:var(--bg2);font-size:11px}
+#stats-strip.on{display:flex}
+.st-cell{padding:5px 14px;border-right:1px solid var(--bd2);display:flex;flex-direction:column;gap:1px;flex-shrink:0}
+.st-cell.grow{flex:1}
+.st-key{font-size:9px;color:var(--dm);font-weight:500;text-transform:uppercase;letter-spacing:.4px}
+.st-val{font-weight:700;color:var(--fg);font-size:13px;font-family:monospace}
+.st-cost{display:flex;align-items:baseline;gap:5px;font-family:monospace;font-size:12px;font-weight:700}
+.st-fv{font-size:14px;color:var(--fg)}.st-gv{color:var(--ac)}.st-hv{color:var(--gr)}.st-op{color:var(--dm);font-weight:400;font-size:10px}
+.st-act{font-size:11px;color:var(--ac);font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* ── main ── */
+#main{display:flex;flex:1;overflow:hidden}
+
+/* ── map ── */
+#mapwrap{flex:1;background:var(--bg2)}
+#mapsvg{width:100%;height:100%}
+.room-circle{fill:var(--bg2);stroke:var(--bd);stroke-width:2;cursor:pointer}
+.room-circle:hover{stroke:var(--ac)}
+.room-label{fill:var(--fg);font-size:11px;font-weight:600;text-anchor:middle;pointer-events:none}
+.edge-line{stroke:#cbd5e1;stroke-width:2}
+.door-line{stroke:#ef4444;stroke-width:3;stroke-dasharray:6,3}
+.door-line.open{stroke:#22c55e;stroke-width:2;stroke-dasharray:none}
+.cost-bg{fill:#ffffff;stroke:none}
+.cost-label{fill:var(--dm);font-size:9px;text-anchor:middle}
+.door-icon{font-size:14px;text-anchor:middle;dominant-baseline:middle;pointer-events:none}
+.robot-ring{fill:none;stroke:var(--ac);stroke-width:2.5}
+
+/* ── search view ── */
+#searchwrap{flex:1;display:none;flex-direction:row;overflow:hidden}
+
+/* tree panel */
+#tree-panel{flex:1;display:flex;flex-direction:column;overflow:hidden;background:var(--bg2);min-width:0}
+#tree-header{display:flex;align-items:center;gap:10px;padding:7px 12px;border-bottom:1px solid var(--bd);flex-shrink:0}
+#tree-header strong{font-size:12px;color:var(--fg)}
+#tree-header .th-hint{font-size:10px;color:var(--dm)}
+#tree-header .th-legend{display:flex;gap:10px;margin-left:auto}
+.tl-dot{display:inline-flex;align-items:center;gap:4px;font-size:10px;color:var(--mt)}
+.tl-dot span{display:inline-block;width:9px;height:9px;border-radius:50%}
+#tree-scroll{flex:1;overflow:auto;position:relative;background:#f8fafc}
+#tree-canvas{display:block;cursor:crosshair}
+
+/* right panel (detail + frontier) */
+#right-panel{width:270px;display:flex;flex-direction:column;border-left:1px solid var(--bd);overflow:hidden;background:var(--bg2);flex-shrink:0}
+
+/* current node card */
+#cur-node{margin:10px 10px 0;background:var(--bg2);border:1.5px solid var(--ac);border-radius:10px;padding:10px 12px;flex-shrink:0;box-shadow:0 0 0 3px #dbeafe}
+.cn-header{display:flex;align-items:center;gap:6px;margin-bottom:8px;padding-bottom:7px;border-bottom:1px solid var(--bd2)}
+.cn-step{font-weight:700;color:var(--ac);font-size:11px}
+.cn-htag{font-size:9px;background:#dbeafe;color:var(--ac);border:1px solid #bfdbfe;border-radius:3px;padding:1px 6px;font-weight:700}
+.cn-action{font-size:10px;color:var(--mt);flex:1;text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cn-action em{font-style:normal;color:var(--ac);font-weight:600}
+.cn-body{display:flex;gap:10px;align-items:flex-start}
+.cn-loc-col{flex-shrink:0}
+.cn-robot{font-size:22px;line-height:1}
+.cn-locname{font-size:15px;font-weight:800;color:var(--fg);margin-top:2px}
+.cn-cost-col{flex:1;min-width:0}
+.cn-f-row{display:flex;align-items:baseline;gap:5px;margin-bottom:4px}
+.cn-fval{font-size:20px;font-weight:800;font-family:monospace;color:var(--fg)}
+.cn-flab{font-size:10px;color:var(--mt)}
+.cn-gh{font-family:monospace;font-size:11px;display:flex;gap:4px;align-items:center;margin-bottom:5px}
+.cn-gv{color:var(--ac);font-weight:700}.cn-hv{color:var(--gr);font-weight:700}.cn-op{color:var(--dm)}
+.gh-bar{height:5px;border-radius:3px;display:flex;overflow:hidden;background:var(--bd2)}
+.gh-g{background:var(--ac);transition:width .2s}.gh-h{background:var(--gr);transition:width .2s}
+.cn-det-row{display:flex;gap:10px;margin-top:8px;padding-top:7px;border-top:1px solid var(--bd2)}
+.cn-det{display:flex;flex-direction:column;gap:1px}
+.cn-det-lbl{font-size:9px;color:var(--dm);text-transform:uppercase;letter-spacing:.3px}
+.cn-det-val{font-size:11px;font-weight:600;color:var(--fg)}
+
+/* successors (compact pills) */
+#succ-section{padding:8px 10px;flex-shrink:0;border-bottom:1px solid var(--bd2)}
+#succ-label{font-size:10px;color:var(--mt);margin-bottom:5px;display:flex;align-items:center;gap:5px}
+#succ-label .sc-cnt{background:var(--bg3);border:1px solid var(--bd);border-radius:8px;padding:0 6px;font-weight:700;color:var(--fg);font-size:10px}
+#succ-pills{display:flex;flex-wrap:wrap;gap:4px}
+.s-pill{display:inline-flex;align-items:center;gap:3px;background:var(--bg3);border:1px solid var(--bd);border-radius:12px;padding:2px 7px;font-size:10px;cursor:default;transition:border-color .1s}
+.s-pill:hover{border-color:var(--ac)}
+.s-pill.best-pill{border-color:var(--ac);background:#dbeafe}
+.s-pill .sp-atype{width:5px;height:5px;border-radius:50%;flex-shrink:0}
+.s-pill .sp-f{font-family:monospace;font-weight:700;color:var(--fg)}
+.s-pill .sp-loc{color:var(--mt)}
+.at-c-move{background:#3b82f6}.at-c-pick_one,.at-c-pick_two{background:var(--pu)}.at-c-put_down{background:var(--gr)}.at-c-open_door{background:var(--yl)}.at-c-null{background:var(--dm)}
+
+/* frontier section */
+#frontier-section{flex:1;display:flex;flex-direction:column;overflow:hidden}
+.fp-header{display:flex;align-items:center;justify-content:space-between;padding:7px 10px;border-bottom:1px solid var(--bd2);flex-shrink:0}
+.fp-title{font-size:11px;font-weight:700;color:var(--fg)}
+.fp-count{font-size:10px;color:var(--mt)}
+#frontier-list{flex:1;overflow-y:auto}
+.fr-item{display:flex;align-items:center;gap:6px;padding:5px 10px;border-bottom:1px solid var(--bd2)}
+.fr-item.fr-next{background:#eff6ff;border-left:3px solid var(--ac);padding-left:7px}
+.fr-rank{width:16px;text-align:center;font-size:9px;color:var(--dm);font-family:monospace;flex-shrink:0}
+.fr-next .fr-rank{color:var(--ac);font-weight:700;font-size:11px}
+.fr-atype{width:4px;height:26px;border-radius:2px;flex-shrink:0}
+.at-move{background:#93c5fd}.at-pick_one,.at-pick_two{background:#c4b5fd}.at-put_down{background:#86efac}.at-open_door{background:#fcd34d}.at-null{background:#cbd5e1}
+.fr-info{flex:1;min-width:0}
+.fr-loc{font-size:11px;font-weight:700;color:var(--fg);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fr-next .fr-loc{color:var(--ac)}
+.fr-state{font-size:9px;color:var(--mt);margin-top:1px}
+.fr-rem-done{color:var(--gr);font-weight:700}
+.fr-costs{text-align:right;flex-shrink:0}
+.fr-fval{font-family:monospace;font-weight:800;font-size:12px;color:var(--fg)}
+.fr-next .fr-fval{color:var(--ac)}
+.fr-ghval{font-family:monospace;font-size:9px;color:var(--dm)}
+.fr-more{padding:6px 10px;font-size:10px;color:var(--dm);text-align:center}
+.fr-empty{padding:16px 10px;font-size:11px;color:var(--dm);text-align:center}
+
+/* ── sidebar ── */
+#sb{width:190px;border-left:1px solid var(--bd);display:flex;flex-direction:column;overflow:hidden;background:var(--bg2);flex-shrink:0}
+.tabs{display:flex;border-bottom:1px solid var(--bd);flex-shrink:0;padding:0 6px}
+.tbtn{flex:1;background:none;border:none;border-bottom:2px solid transparent;color:var(--mt);padding:7px 0;cursor:pointer;font-size:11px;font-weight:500}
+.tbtn.on{color:var(--ac);border-bottom-color:var(--ac)}
+.tp{display:none;flex-direction:column;gap:7px;padding:9px;overflow-y:auto;flex:1}
+.tp.on{display:flex}
+.card{background:var(--bg3);border:1px solid var(--bd);border-radius:7px;padding:8px 10px}
+.ct{font-size:9px;font-weight:700;color:var(--dm);text-transform:uppercase;letter-spacing:.5px;margin-bottom:6px}
+.mr{display:flex;justify-content:space-between;align-items:center;font-size:11px;color:var(--mt);padding:2px 0}
+.mr.tot{border-top:1px solid var(--bd);margin-top:4px;padding-top:4px;color:var(--fg);font-weight:600}
+.mv{font-family:monospace;font-weight:700;font-size:12px;color:var(--fg)}
+.or2{display:flex;align-items:center;gap:5px;font-size:11px;padding:2px 0}
+.od{width:7px;height:7px;border-radius:50%;flex-shrink:0}
+.ol{font-family:monospace;font-size:10px;color:var(--fg)}
+.db{font-size:10px;padding:1px 6px;border-radius:3px;font-weight:600}
+.db.closed{background:#fee2e2;color:var(--rd);border:1px solid #fca5a5}
+.db.open{background:#dcfce7;color:var(--gr);border:1px solid #86efac}
+.dr{display:flex;justify-content:space-between;align-items:center;font-size:10px;color:var(--mt);margin-bottom:3px}
+#cmp-table{width:100%;border-collapse:collapse;font-size:10px}
+#cmp-table th{color:var(--dm);font-weight:700;padding:3px 3px;border-bottom:1px solid var(--bd);text-align:left}
+#cmp-table td{padding:3px 3px;border-bottom:1px solid var(--bd2);font-family:monospace}
+#cmp-table tr.cur-h td{color:var(--ac);font-weight:700;background:#eff6ff}
+#cmp-table .best{color:var(--gr);font-weight:700}
+.h-desc{font-size:9px;color:var(--mt);line-height:1.7;margin-top:6px;padding-top:6px;border-top:1px solid var(--bd2)}
+
+/* ── controls ── */
+#ctrlbar{display:flex;align-items:center;gap:8px;padding:6px 12px;border-top:1px solid var(--bd);flex-shrink:0;background:var(--bg2)}
+.cbtn{background:var(--bg3);border:1px solid var(--bd);color:var(--fg);width:28px;height:28px;border-radius:6px;cursor:pointer;font-size:12px;display:flex;align-items:center;justify-content:center}
+.cbtn:hover{background:var(--bd)}
+#tslider{flex:1;accent-color:var(--ac);cursor:pointer}
+#sctr{font-size:11px;color:var(--mt);min-width:90px;text-align:right;font-weight:500;font-family:monospace}
+
+/* tooltip */
+#tree-tt{position:fixed;display:none;background:var(--bg2);border:1px solid var(--bd);border-radius:7px;padding:7px 10px;font-size:11px;pointer-events:none;z-index:200;box-shadow:0 4px 12px rgba(0,0,0,.12);max-width:200px}
+#tree-tt b{display:block;color:var(--fg);margin-bottom:3px}
+</style>
+</head>
+<body>
+<script id="data" type="application/json">__TRACE_DATA__</script>
+
+<div id="topbar">
+  <h1>A* Heuristic Comparison</h1>
+  <div class="mbtnw">
+    <button class="mbtn on" id="btn-sol"  onclick="setMode('solution')">경로 재생</button>
+    <button class="mbtn"    id="btn-srch" onclick="setMode('search')">탐색 과정</button>
+  </div>
+  <div id="h-selector"><label>휴리스틱:</label></div>
+  <span class="spacer"></span>
+  <span class="badge" id="badge-cost">비용 —</span>
+  <span class="badge" id="badge-steps">— 스텝</span>
+  <span class="badge" id="badge-exp" style="display:none">— 확장</span>
+</div>
+
+<!-- stats strip (search mode) -->
+<div id="stats-strip">
+  <div class="st-cell">
+    <span class="st-key">확장 순서</span>
+    <span class="st-val" id="st-step">—</span>
+  </div>
+  <div class="st-cell">
+    <span class="st-key">Closed</span>
+    <span class="st-val" id="st-closed">—</span>
+  </div>
+  <div class="st-cell">
+    <span class="st-key">Open</span>
+    <span class="st-val" style="color:var(--yl)" id="st-open">—</span>
+  </div>
+  <div class="st-cell">
+    <span class="st-key">f = g + h</span>
+    <div class="st-cost">
+      <span class="st-fv" id="st-f">—</span>
+      <span class="st-op">=</span>
+      <span class="st-gv" id="st-g">—</span>
+      <span class="st-op">+</span>
+      <span class="st-hv" id="st-h">—</span>
+    </div>
+  </div>
+  <div class="st-cell grow">
+    <span class="st-key">액션</span>
+    <span class="st-act" id="st-act">—</span>
+  </div>
+</div>
+
+<div id="main">
+
+  <!-- solution: map -->
+  <div id="mapwrap">
+    <svg id="mapsvg" viewBox="0 0 900 550" preserveAspectRatio="xMidYMid meet">
+      <g id="g-edges"></g><g id="g-rooms"></g><g id="g-goals"></g><g id="g-objects"></g><g id="g-robot"></g>
+    </svg>
+  </div>
+
+  <!-- search view -->
+  <div id="searchwrap">
+
+    <!-- tree panel -->
+    <div id="tree-panel">
+      <div id="tree-header">
+        <strong>탐색 트리</strong>
+        <span class="th-hint">x축 = 확장 순서(시간) &nbsp;|&nbsp; y축 = 깊이 &nbsp;|&nbsp; 노드 클릭으로 이동</span>
+        <div class="th-legend">
+          <span class="tl-dot"><span style="background:#3b82f6"></span>이동</span>
+          <span class="tl-dot"><span style="background:#8b5cf6"></span>집기</span>
+          <span class="tl-dot"><span style="background:#22c55e"></span>내려놓기</span>
+          <span class="tl-dot"><span style="background:#f59e0b"></span>문열기</span>
+          <span class="tl-dot"><span style="background:#f97316;outline:2px solid #c2410c;outline-offset:1px;border-radius:50%"></span>현재</span>
+          <span class="tl-dot"><span style="background:#fbbf24"></span>경로</span>
+        </div>
+      </div>
+      <div id="tree-scroll">
+        <canvas id="tree-canvas"></canvas>
+      </div>
+    </div>
+
+    <!-- right panel: cur-node + successors + frontier -->
+    <div id="right-panel">
+
+      <div id="cur-node">
+        <div class="cn-header">
+          <span class="cn-step" id="eh-step">확장 #1</span>
+          <span class="cn-htag" id="eh-htag">H1</span>
+          <span class="cn-action" id="cn-action">초기 상태</span>
+        </div>
+        <div class="cn-body">
+          <div class="cn-loc-col">
+            <div class="cn-robot">🤖</div>
+            <div class="cn-locname" id="cn-loc-name">—</div>
+          </div>
+          <div class="cn-cost-col">
+            <div class="cn-f-row">
+              <span class="cn-flab">f =</span>
+              <span class="cn-fval" id="cn-f-val">—</span>
+            </div>
+            <div class="cn-gh">
+              <span class="cn-gv">g=<span id="cn-g-val">—</span></span>
+              <span class="cn-op">+</span>
+              <span class="cn-hv">h=<span id="cn-h-val">—</span></span>
+            </div>
+            <div class="gh-bar">
+              <div class="gh-g" id="gh-g" style="width:50%"></div>
+              <div class="gh-h" id="gh-h" style="width:50%"></div>
+            </div>
+          </div>
+        </div>
+        <div class="cn-det-row">
+          <div class="cn-det"><span class="cn-det-lbl">왼손</span><span class="cn-det-val" id="cn-lh">—</span></div>
+          <div class="cn-det"><span class="cn-det-lbl">오른손</span><span class="cn-det-val" id="cn-rh">—</span></div>
+          <div class="cn-det"><span class="cn-det-lbl">미배달</span><span class="cn-det-val" id="cn-rem">—</span></div>
+        </div>
+      </div>
+
+      <div id="succ-section">
+        <div id="succ-label">
+          후계 상태 <span class="sc-cnt" id="succ-count">0</span>개
+          <span style="font-size:9px;color:var(--dm)">— f 오름차순, ★ = 최솟값</span>
+        </div>
+        <div id="succ-pills"></div>
+      </div>
+
+      <div id="frontier-section">
+        <div class="fp-header">
+          <span class="fp-title">Open List</span>
+          <span class="fp-count" id="fr-count">0개 대기</span>
+        </div>
+        <div id="frontier-list"></div>
+      </div>
+
+    </div><!-- right-panel -->
+
+  </div><!-- searchwrap -->
+
+  <!-- sidebar -->
+  <div id="sb">
+    <div class="tabs">
+      <button class="tbtn on" id="tb-state" onclick="switchTab('state')">상태</button>
+      <button class="tbtn"    id="tb-cmp"   onclick="switchTab('cmp')">비교</button>
+    </div>
+    <div class="tp on" id="tp-state">
+      <div class="card">
+        <div class="ct">물체 위치</div>
+        <div id="obj-list"></div>
+      </div>
+      <div class="card">
+        <div class="ct">문 상태</div>
+        <div id="door-list"></div>
+      </div>
+      <div class="card">
+        <div class="ct">비용</div>
+        <div class="mr"><span>g(n)</span><span class="mv" id="sv-g">—</span></div>
+        <div class="mr"><span>h(n)</span><span class="mv" id="sv-h" style="color:var(--gr)">—</span></div>
+        <div class="mr tot"><span>f(n)</span><span class="mv" id="sv-f">—</span></div>
+      </div>
+    </div>
+    <div class="tp" id="tp-cmp">
+      <div class="card">
+        <div class="ct">휴리스틱 비교 (A*)</div>
+        <table id="cmp-table">
+          <thead><tr><th>H</th><th>확장수</th><th>비용</th><th>최적?</th></tr></thead>
+          <tbody id="cmp-body"></tbody>
+        </table>
+        <div id="h-desc" class="h-desc"></div>
+      </div>
+      <div class="card">
+        <div class="ct">문제 설정</div>
+        <div id="cfg-display" style="font-size:10px;color:var(--mt);line-height:1.8"></div>
+        <div style="font-size:9px;color:var(--dm);margin-top:5px">변경: env.py → main.py 재실행</div>
+      </div>
+    </div>
+  </div>
+
+</div><!-- main -->
+
+<div id="ctrlbar">
+  <button class="cbtn" onclick="step(-1)" title="이전 (←)">◁</button>
+  <button class="cbtn" id="playbtn" onclick="togglePlay()" title="재생/정지 (Space)">▶</button>
+  <button class="cbtn" onclick="step(1)"  title="다음 (→)">▷</button>
+  <input type="range" id="tslider" min="0" max="0" value="0" step="1">
+  <span id="sctr">0 / 0</span>
+</div>
+
+<div id="tree-tt"></div>
+
+<script>
+const DATA = JSON.parse(document.getElementById('data').textContent);
+const ENV  = DATA.env;
+
+let curH = Object.keys(DATA.heuristics)[0];
+let SOLUTION = [], TRACE = [];
+let mode = 'solution', cur = 0;
+let playing = false, timer = null, delay = 500;
+const totalSteps = () => mode === 'solution' ? SOLUTION.length : TRACE.length;
+
+// node color by action type
+const AT_COLOR = {
+  null:'#94a3b8', move:'#3b82f6',
+  pick_one:'#8b5cf6', pick_two:'#8b5cf6',
+  put_down:'#22c55e', open_door:'#f59e0b',
+};
+
+// ── tree layout state ─────────────────────────────────────────────────────────
+let _pos = [];   // pre-computed {x, y} per step
+let _sw  = 5;    // step width (px)
+let _dh  = 32;   // depth height (px)
+
+window.onload = function() {
+  buildHeuristicButtons();
+  buildMap();
+  buildObjList();
+  buildDoorList();
+  buildCfgPanel();
+  loadHeuristic(curH);
+  setMode('solution');
+};
+
+// ── heuristic ─────────────────────────────────────────────────────────────────
+function loadHeuristic(name) {
+  curH     = name;
+  SOLUTION = DATA.heuristics[name].solution;
+  TRACE    = DATA.heuristics[name].trace;
+  document.querySelectorAll('.hbtn').forEach(b => b.classList.toggle('on', b.dataset.h === name));
+  document.getElementById('eh-htag').textContent = name.toUpperCase();
+  updateBadges();
+  updateCmpTable();
+  if (playing) togglePlay();
+  cur = 0;
+  initTree();
+  buildSlider();
+  render(0);
+}
+
+function buildHeuristicButtons() {
+  const wrap = document.getElementById('h-selector');
+  Object.entries(DATA.heuristics).forEach(([name, info]) => {
+    const b = document.createElement('button');
+    b.className = 'hbtn' + (info.admissible === false ? ' inadm' : '');
+    b.dataset.h = name; b.textContent = name.toUpperCase();
+    b.title = info.name + '\n' + info.desc;
+    b.onclick = () => loadHeuristic(name);
+    wrap.appendChild(b);
+  });
+}
+
+function updateBadges() {
+  const sol  = DATA.heuristics[curH].solution;
+  const cost = sol.length ? sol[sol.length-1].g : '?';
+  document.getElementById('badge-cost').textContent  = `비용: ${cost}`;
+  document.getElementById('badge-steps').textContent = `${sol.length-1} 스텝`;
+  document.getElementById('badge-exp').textContent   = `${TRACE.length} 확장`;
+}
+
+function updateCmpTable() {
+  const tbody = document.getElementById('cmp-body'); tbody.innerHTML = '';
+  const best  = Math.min(...DATA.comparison.map(r => r.explored));
+  DATA.comparison.forEach(r => {
+    const tr = document.createElement('tr');
+    tr.classList.toggle('cur-h', r.heuristic === curH);
+    const adm = r.admissible === false;
+    tr.innerHTML =
+      `<td>${r.heuristic.toUpperCase()}${adm?'<span style="color:var(--rd)"> ⚠</span>':''}</td>`+
+      `<td class="${r.explored===best?'best':''}">${r.explored}</td>`+
+      `<td>${r.cost??'—'}</td>`+
+      `<td>${adm?'<span style="color:var(--rd)">✗</span>':'<span style="color:var(--gr)">✓</span>'}</td>`;
+    tbody.appendChild(tr);
+  });
+  const info = DATA.heuristics[curH];
+  const d = document.getElementById('h-desc');
+  if (d) d.innerHTML = `<b>${info.name}</b><br>${info.desc}`;
+}
+
+// ── mode ──────────────────────────────────────────────────────────────────────
+function setMode(m) {
+  if (playing) togglePlay();
+  mode = m; cur = 0;
+  document.getElementById('btn-sol').classList.toggle('on', m==='solution');
+  document.getElementById('btn-srch').classList.toggle('on', m==='search');
+  document.getElementById('mapwrap').style.display    = m==='solution'?'':'none';
+  document.getElementById('searchwrap').style.display = m==='search'?'flex':'none';
+  document.getElementById('stats-strip').classList.toggle('on', m==='search');
+  document.getElementById('badge-exp').style.display  = m==='search'?'':'none';
+  switchTab(m==='search'?'cmp':'state');
+  buildSlider();
+  render(0);
+}
+
+function switchTab(t) {
+  ['state','cmp'].forEach(id => {
+    document.getElementById('tb-'+id)?.classList.toggle('on', id===t);
+    document.getElementById('tp-'+id)?.classList.toggle('on', id===t);
+  });
+}
+
+// ── render ────────────────────────────────────────────────────────────────────
+function render(n) {
+  cur = Math.max(0, Math.min(n, totalSteps()-1));
+  if (mode==='solution') renderSolution(cur);
+  else                   renderSearch(cur);
+  updateSlider(cur);
+}
+
+function renderSolution(n) {
+  const s = SOLUTION[n]; if (!s) return;
+  renderMap(s);
+  updateStateSidebar(s.lh, s.rh, s.objs, s.doors, s.g, s.h);
+}
+
+function renderSearch(n) {
+  const ev = TRACE[n]; if (!ev) return;
+  renderMap(ev.state);
+  updateStateSidebar(ev.state.lh, ev.state.rh, ev.state.objs, ev.state.doors, ev.g, ev.h);
+  renderExpansionCard(ev, n);
+  renderSuccessorPills(ev);
+  renderFrontierList(n);
+  updateStatsStrip(ev, n);
+  renderTree(n);
+}
+
+// ── map ───────────────────────────────────────────────────────────────────────
+function buildMap() {
+  const NS='http://www.w3.org/2000/svg';
+  const el=(tag,a={})=>{const e=document.createElementNS(NS,tag);Object.entries(a).forEach(([k,v])=>e.setAttribute(k,v));return e;};
+
+  // Edges + door lines + cost labels + door state labels
+  const ge=document.getElementById('g-edges');
+  ENV.edges.forEach(({from,to,cost,door})=>{
+    const r1=ENV.rooms[from],r2=ENV.rooms[to];
+    const ln=el('line',{x1:r1.x,y1:r1.y,x2:r2.x,y2:r2.y,class:door?'door-line':'edge-line'});
+    if(door)ln.setAttribute('data-door',door);
+    ge.appendChild(ln);
+    const mx=(r1.x+r2.x)/2, my=(r1.y+r2.y)/2;
+    // door state icon (perpendicular offset)
+    if(door){
+      const dx=r2.x-r1.x, dy=r2.y-r1.y, len=Math.hypot(dx,dy)||1;
+      const nx=-dy/len*18, ny=dx/len*18;
+      const dl=el('text',{x:mx+nx,y:my+ny,id:`dlabel-${door}`,class:'door-icon'});
+      dl.textContent='🔒';
+      ge.appendChild(dl);
+    }
+  });
+
+  // Rooms
+  const gr=document.getElementById('g-rooms');
+  Object.entries(ENV.rooms).forEach(([id,{x,y,kr}])=>{
+    const g=el('g',{transform:`translate(${x},${y})`});
+    g.appendChild(el('circle',{cx:0,cy:0,r:32,class:'room-circle','data-room':id}));
+    const t=el('text',{x:0,y:46,class:'room-label',id:'rlabel-'+id});t.textContent=kr;g.appendChild(t);
+    gr.appendChild(g);
+  });
+
+  // Goal destination markers: small colored badge dots on room circle perimeter (bottom arc)
+  const goalsByRoom={};
+  Object.entries(ENV.goals).forEach(([obj,goal])=>{
+    (goalsByRoom[goal]=goalsByRoom[goal]||[]).push(obj);
+  });
+  const gg=document.getElementById('g-goals');
+  Object.entries(goalsByRoom).forEach(([roomId,objs])=>{
+    const rm=ENV.rooms[roomId]; if(!rm)return;
+    const n=objs.length;
+    objs.forEach((obj,i)=>{
+      const info=ENV.objects[obj];
+      // Spread dots across the bottom arc of the circle
+      const a=Math.PI/2+(n>1?(i/(n-1)-0.5)*Math.PI/3:0);
+      gg.appendChild(el('circle',{
+        cx:rm.x+Math.cos(a)*34, cy:rm.y+Math.sin(a)*34, r:6,
+        fill:info.color, stroke:'white','stroke-width':'2',
+        opacity:'0.85', id:`goal-dot-${obj}`
+      }));
+    });
+  });
+
+  // Robot
+  const gr2=document.getElementById('g-robot');
+  gr2.appendChild(el('circle',{id:'robot-ring',cx:0,cy:0,r:38,class:'robot-ring'}));
+  const re=el('text',{id:'robot-emoji',x:0,y:0,style:'font-size:20px;text-anchor:middle;dominant-baseline:middle'});
+  re.textContent='🤖';gr2.appendChild(re);
+}
+
+function renderMap(s) {
+  const{x,y}=ENV.rooms[s.robot]||{x:0,y:0};
+  document.getElementById('robot-ring').setAttribute('cx',x);
+  document.getElementById('robot-ring').setAttribute('cy',y);
+  document.getElementById('robot-emoji').setAttribute('x',x);
+  document.getElementById('robot-emoji').setAttribute('y',y);
+
+  const NS='http://www.w3.org/2000/svg';
+  const go=document.getElementById('g-objects'); go.innerHTML='';
+
+  // Show room name only when robot is not present
+  Object.keys(ENV.rooms).forEach(id=>{
+    const lbl=document.getElementById('rlabel-'+id);
+    if(lbl) lbl.style.display=(id===s.robot)?'none':'';
+  });
+
+  // Pre-count floor objects per room for centered horizontal layout
+  const roomCount={}, roomIdx={};
+  Object.entries(s.objs||{}).forEach(([obj,loc])=>{
+    if(loc!=='held'&&ENV.rooms[loc]) roomCount[loc]=(roomCount[loc]||0)+1;
+  });
+
+  Object.entries(s.objs||{}).forEach(([obj,loc])=>{
+    const info=ENV.objects[obj]; if(!info)return;
+    let rx,ry,isHeld=false;
+
+    if(loc==='held'){
+      isHeld=true;
+      if(obj===s.lh){rx=x-22;ry=y+54;}
+      else          {rx=x+22;ry=y+54;}
+    }else{
+      const rm=ENV.rooms[loc]; if(!rm)return;
+      roomIdx[loc]=(roomIdx[loc]||0)+1;
+      const idx=roomIdx[loc], total=roomCount[loc]||1;
+      rx=rm.x+(idx-(total+1)/2)*20; ry=rm.y-52;
+    }
+
+    const isDelivered=(!isHeld && ENV.goals[obj]===loc);
+
+    // Background decoration
+    if(isHeld){
+      const ln=document.createElementNS(NS,'line');
+      ln.setAttribute('x1',x);ln.setAttribute('y1',y);
+      ln.setAttribute('x2',rx);ln.setAttribute('y2',ry);
+      ln.setAttribute('stroke','#a78bfa');ln.setAttribute('stroke-width','1.5');
+      ln.setAttribute('stroke-dasharray','5,3');
+      go.appendChild(ln);
+      const bg=document.createElementNS(NS,'circle');
+      bg.setAttribute('cx',rx);bg.setAttribute('cy',ry);bg.setAttribute('r',14);
+      bg.setAttribute('fill','#ede9fe');bg.setAttribute('stroke','#8b5cf6');bg.setAttribute('stroke-width','2');
+      go.appendChild(bg);
+    }else if(isDelivered){
+      // Green circle = delivered to goal
+      const bg=document.createElementNS(NS,'circle');
+      bg.setAttribute('cx',rx);bg.setAttribute('cy',ry);bg.setAttribute('r',13);
+      bg.setAttribute('fill','#dcfce7');bg.setAttribute('stroke','#4ade80');bg.setAttribute('stroke-width','1.5');
+      go.appendChild(bg);
+    }
+
+    // Object emoji
+    const t=document.createElementNS(NS,'text');
+    t.setAttribute('x',rx);t.setAttribute('y',ry);
+    t.setAttribute('style',`font-size:${isHeld?15:16}px;text-anchor:middle;dominant-baseline:middle`);
+    t.textContent=info.emoji;
+    go.appendChild(t);
+
+    // Hand label (L / R) for held objects
+    if(isHeld){
+      const lbl=document.createElementNS(NS,'text');
+      lbl.setAttribute('x',rx);lbl.setAttribute('y',ry+22);
+      lbl.setAttribute('style','font-size:9px;text-anchor:middle;font-weight:700;fill:#6d28d9');
+      lbl.textContent=obj===s.lh?'L':'R';
+      go.appendChild(lbl);
+    }
+
+    // Small ✓ badge for delivered
+    if(isDelivered){
+      const ck=document.createElementNS(NS,'text');
+      ck.setAttribute('x',rx+11);ck.setAttribute('y',ry-9);
+      ck.setAttribute('style','font-size:9px;font-weight:700;fill:#15803d');
+      ck.textContent='✓';
+      go.appendChild(ck);
+    }
+  });
+
+  // Goal dots: hide when object has arrived at destination
+  Object.entries(ENV.goals).forEach(([obj,goal])=>{
+    const d=document.getElementById(`goal-dot-${obj}`); if(!d)return;
+    d.style.display=((s.objs||{})[obj]===goal)?'none':'';
+  });
+
+  // Door lines + labels
+  ENV.edges.forEach(({from,to,door})=>{
+    if(!door)return;
+    const isOpen=(s.doors||{})[door]==='open';
+    const ln=document.querySelector(`[data-door="${door}"]`);
+    if(ln)ln.setAttribute('class',isOpen?'door-line open':'door-line');
+    const lbl=document.getElementById(`dlabel-${door}`);
+    if(lbl){lbl.textContent=isOpen?'🔓':'🔒';}
+  });
+}
+
+// ── tree visualization ────────────────────────────────────────────────────────
+function initTree() {
+  const n = TRACE.length;
+  if (!n) return;
+  const maxD = Math.max(...TRACE.map(e => e.depth || 0));
+  _sw = Math.max(2, Math.min(10, Math.floor(3600 / n)));
+  _dh = 32;
+  _pos = TRACE.map((ev, i) => ({
+    x: 16 + i * _sw,
+    y: 12 + (ev.depth || 0) * _dh,
+  }));
+  const canvas = document.getElementById('tree-canvas');
+  canvas.width  = n * _sw + 32;
+  canvas.height = (maxD + 1) * _dh + 20;
+  canvas.style.width  = canvas.width  + 'px';
+  canvas.style.height = canvas.height + 'px';
+  canvas._maxD = maxD;
+}
+
+function renderTree(curStep) {
+  const canvas = document.getElementById('tree-canvas');
+  if (!canvas || !_pos.length) return;
+  const ctx = canvas.getContext('2d');
+  const R = Math.max(2.5, _sw * 0.45);
+
+  // build path set: ancestors of curStep
+  const pathSet = new Set();
+  let p = curStep;
+  while (p != null) {
+    pathSet.add(p);
+    p = TRACE[p]?.parent_step ?? null;
+  }
+
+  // clear
+  ctx.fillStyle = '#f8fafc';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  // depth grid + labels
+  for (let d = 0; d <= canvas._maxD; d++) {
+    const y = 12 + d * _dh;
+    ctx.strokeStyle = '#eef0f3'; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(canvas.width, y); ctx.stroke();
+    ctx.fillStyle = '#b8c0cc'; ctx.font = '8px monospace'; ctx.textAlign = 'left';
+    ctx.fillText('d' + d, 2, y + 3);
+  }
+
+  // ── edges (draw behind nodes) ──
+  for (let i = 1; i <= curStep; i++) {
+    const ps = TRACE[i].parent_step;
+    if (ps == null) continue;
+    const {x: x1, y: y1} = _pos[ps];
+    const {x: x2, y: y2} = _pos[i];
+    const onPath = pathSet.has(i) && pathSet.has(ps);
+    ctx.strokeStyle = onPath ? 'rgba(251,191,36,.9)' : 'rgba(209,219,234,.7)';
+    ctx.lineWidth   = onPath ? 2 : 0.8;
+    ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+  }
+
+  // ── nodes ──
+  for (let i = 0; i <= curStep; i++) {
+    const ev = TRACE[i];
+    const {x, y} = _pos[i];
+    const isCur  = i === curStep;
+    const onPath = pathSet.has(i);
+    const color  = AT_COLOR[ev.action_type] || AT_COLOR.null;
+
+    if (isCur) {
+      // glow ring
+      ctx.beginPath(); ctx.arc(x, y, R + 6, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(249,115,22,.18)'; ctx.fill();
+    }
+
+    ctx.beginPath(); ctx.arc(x, y, isCur ? R + 2 : R, 0, Math.PI * 2);
+    ctx.fillStyle = isCur ? '#f97316' : (onPath ? '#fbbf24' : color);
+    ctx.fill();
+
+    if (onPath || isCur) {
+      ctx.strokeStyle = isCur ? '#c2410c' : '#d97706';
+      ctx.lineWidth = isCur ? 2 : 1.5;
+      ctx.stroke();
+    }
+  }
+
+  // ── auto-scroll to keep current node visible ──
+  const {x: cx} = _pos[curStep];
+  const scroll = document.getElementById('tree-scroll');
+  const margin = 120;
+  if (cx > scroll.scrollLeft + scroll.clientWidth - margin) {
+    scroll.scrollLeft = cx - scroll.clientWidth + margin + 30;
+  } else if (cx < scroll.scrollLeft + margin) {
+    scroll.scrollLeft = Math.max(0, cx - margin);
+  }
+}
+
+// tree tooltip + click
+(function() {
+  const tt = document.getElementById('tree-tt');
+  const canvas = document.getElementById('tree-canvas');
+
+  function findNodeAt(mx, my) {
+    const approxStep = Math.round((mx - 16) / _sw);
+    const R = Math.max(2.5, _sw * 0.45) + 4; // generous hit area
+    let best = null, bestD = R;
+    for (let i = Math.max(0, approxStep - 3); i <= Math.min(cur, approxStep + 3); i++) {
+      if (!_pos[i]) continue;
+      const d = Math.hypot(_pos[i].x - mx, _pos[i].y - my);
+      if (d < bestD) { bestD = d; best = i; }
+    }
+    return best;
+  }
+
+  canvas.addEventListener('mousemove', e => {
+    const rect = canvas.getBoundingClientRect();
+    const mx = e.clientX - rect.left;
+    const my = e.clientY - rect.top;
+    const node = findNodeAt(mx, my);
+    if (node !== null) {
+      const ev = TRACE[node];
+      const loc = ENV.rooms[ev.state?.robot]?.kr || ev.state?.robot || '?';
+      tt.style.display = 'block';
+      tt.style.left = (e.clientX + 14) + 'px';
+      tt.style.top  = (e.clientY + 14) + 'px';
+      tt.innerHTML  =
+        `<b>확장 #${node + 1} &nbsp; 깊이 d=${ev.depth}</b>`+
+        `${loc}<br>`+
+        `<span style="color:var(--fg);font-weight:700">f=${ev.f}</span>`+
+        ` <span style="color:var(--ac)">g=${ev.g}</span>`+
+        `+<span style="color:var(--gr)">h=${ev.h}</span>`+
+        (ev.action ? `<br><span style="color:var(--mt)">${ev.action}</span>` : '');
+      canvas.style.cursor = 'pointer';
+    } else {
+      tt.style.display = 'none';
+      canvas.style.cursor = 'crosshair';
+    }
+  });
+
+  canvas.addEventListener('mouseleave', () => { tt.style.display = 'none'; });
+
+  canvas.addEventListener('click', e => {
+    const rect = canvas.getBoundingClientRect();
+    const mx = e.clientX - rect.left;
+    const my = e.clientY - rect.top;
+    const node = findNodeAt(mx, my);
+    if (node !== null) render(node);
+  });
+})();
+
+// ── expansion card ────────────────────────────────────────────────────────────
+function renderExpansionCard(ev, n) {
+  const s   = ev.state;
+  const loc = ENV.rooms[s.robot]?.kr || s.robot || '?';
+  document.getElementById('eh-step').textContent   = `확장 #${n+1}`;
+  document.getElementById('cn-loc-name').textContent = loc;
+  document.getElementById('cn-f-val').textContent  = ev.f;
+  document.getElementById('cn-g-val').textContent  = ev.g;
+  document.getElementById('cn-h-val').textContent  = ev.h;
+  const tot = ev.g + ev.h;
+  const gPct = tot > 0 ? (ev.g / tot * 100).toFixed(1) : 50;
+  document.getElementById('gh-g').style.width = gPct + '%';
+  document.getElementById('gh-h').style.width = (100 - +gPct) + '%';
+  const lhT = s.lh ? (ENV.objects[s.lh]?.emoji||s.lh)+' '+(ENV.objects[s.lh]?.kr||s.lh) : '없음';
+  const rhT = s.rh ? (ENV.objects[s.rh]?.emoji||s.rh)+' '+(ENV.objects[s.rh]?.kr||s.rh) : '없음';
+  const rem = Object.keys(ENV.goals).filter(o => (s.objs||{})[o] !== ENV.goals[o]).length;
+  const remE = Object.entries(ENV.goals).filter(([o]) => (s.objs||{})[o] !== ENV.goals[o]).map(([o]) => ENV.objects[o]?.emoji || o).join(' ');
+  document.getElementById('cn-lh').textContent  = lhT;
+  document.getElementById('cn-rh').textContent  = rhT;
+  document.getElementById('cn-rem').textContent = rem === 0 ? '없음 ✓' : `${rem}개 ${remE}`;
+  document.getElementById('cn-action').innerHTML = ev.action ? `도달 액션: <em>${ev.action}</em>` : '초기 상태';
+}
+
+// ── successor pills ───────────────────────────────────────────────────────────
+function renderSuccessorPills(ev) {
+  const succs = ev.successors || [];
+  const minF  = succs.length ? Math.min(...succs.map(s => s.f)) : Infinity;
+  document.getElementById('succ-count').textContent = succs.length;
+  const wrap = document.getElementById('succ-pills'); wrap.innerHTML = '';
+  succs.forEach(sc => {
+    const pill = document.createElement('span');
+    pill.className = 's-pill' + (sc.f === minF ? ' best-pill' : '');
+    pill.title = sc.action || '?';
+    const dot = document.createElement('span');
+    dot.className = `sp-atype at-c-${sc.action_type || 'null'}`;
+    const fSpan = document.createElement('span');
+    fSpan.className = 'sp-f';
+    fSpan.textContent = `f=${sc.f}`;
+    const locSpan = document.createElement('span');
+    locSpan.className = 'sp-loc';
+    locSpan.textContent = ENV.rooms[sc.robot]?.kr || sc.robot || '?';
+    if (sc.f === minF) {
+      const star = document.createElement('span');
+      star.textContent = '★'; star.style.color = 'var(--ac)'; star.style.fontSize = '9px';
+      pill.append(dot, fSpan, locSpan, star);
+    } else {
+      pill.append(dot, fSpan, locSpan);
+    }
+    wrap.appendChild(pill);
+  });
+}
+
+// ── frontier list ─────────────────────────────────────────────────────────────
+function renderFrontierList(n) {
+  const ev    = TRACE[n]; if (!ev) return;
+  const fr    = (ev.top_frontier || []).slice(0, 14);
+  const total = ev.frontier_size;
+  document.getElementById('fr-count').textContent = `${total}개 대기`;
+  const list = document.getElementById('frontier-list'); list.innerHTML = '';
+  if (!fr.length) { list.innerHTML = '<div class="fr-empty">비어있음</div>'; return; }
+  fr.forEach((node, i) => {
+    const s   = node.state || {};
+    const loc = ENV.rooms[s.robot]?.kr || s.robot || '?';
+    const lh  = s.lh ? (ENV.objects[s.lh]?.emoji || s.lh) : '—';
+    const rh  = s.rh ? (ENV.objects[s.rh]?.emoji || s.rh) : '—';
+    const rem = s.objs ? Object.keys(ENV.goals).filter(o => s.objs[o] !== ENV.goals[o]).length : '?';
+    const at  = node.action_type || 'null';
+    const isNext = i === 0;
+    const item = document.createElement('div');
+    item.className = 'fr-item' + (isNext ? ' fr-next' : '');
+    item.innerHTML =
+      `<div class="fr-rank">${isNext ? '▶' : i+1}</div>`+
+      `<div class="fr-atype at-${at}"></div>`+
+      `<div class="fr-info">`+
+        `<div class="fr-loc">🤖 ${loc}</div>`+
+        `<div class="fr-state">L:${lh} R:${rh} <span class="${rem===0?'fr-rem-done':''}">남은${rem}</span></div>`+
+      `</div>`+
+      `<div class="fr-costs">`+
+        `<div class="fr-fval">f=${node.f}</div>`+
+        `<div class="fr-ghval">${node.g}+${node.h}</div>`+
+      `</div>`;
+    list.appendChild(item);
+  });
+  if (fr.length < total) {
+    const more = document.createElement('div'); more.className = 'fr-more';
+    more.textContent = `… 외 ${total - fr.length}개`; list.appendChild(more);
+  }
+}
+
+// ── stats strip ───────────────────────────────────────────────────────────────
+function updateStatsStrip(ev, n) {
+  document.getElementById('st-step').textContent   = `${n+1} / ${TRACE.length}`;
+  document.getElementById('st-closed').textContent = ev.explored_count;
+  document.getElementById('st-open').textContent   = ev.frontier_size;
+  document.getElementById('st-f').textContent      = ev.f;
+  document.getElementById('st-g').textContent      = ev.g;
+  document.getElementById('st-h').textContent      = ev.h;
+  document.getElementById('st-act').textContent    = ev.action || '초기 상태';
+}
+
+// ── state sidebar ─────────────────────────────────────────────────────────────
+function updateStateSidebar(lh, rh, objs, doors, g, h) {
+  Object.entries(objs || {}).forEach(([obj, loc]) => {
+    const el = document.getElementById('ol-' + obj); if (!el) return;
+    el.textContent = loc === 'held' ? '손에 들고 있음' : (ENV.rooms[loc]?.kr || loc);
+    el.style.color = ENV.goals[obj] === loc ? 'var(--gr)' : 'var(--fg)';
+  });
+  Object.entries(doors || {}).forEach(([id, state]) => {
+    const el = document.getElementById('door-' + id); if (!el) return;
+    el.textContent = state === 'open' ? '열림' : '닫힘';
+    el.className   = 'db ' + (state === 'open' ? 'open' : 'closed');
+  });
+  document.getElementById('sv-g').textContent = g ?? '—';
+  document.getElementById('sv-h').textContent = h ?? '—';
+  document.getElementById('sv-f').textContent = (g != null && h != null) ? g + h : '—';
+}
+
+function buildObjList() {
+  const el = document.getElementById('obj-list'); el.innerHTML = '';
+  Object.entries(ENV.objects).forEach(([id, {emoji, kr, color, goal}]) => {
+    const row = document.createElement('div'); row.className = 'or2';
+    row.innerHTML = `<span class="od" style="background:${color}"></span>`+
+      `<span style="width:36px;font-weight:600">${emoji} ${kr}</span>`+
+      `<span class="ol" id="ol-${id}">—</span>`+
+      `<span style="font-size:9px;color:var(--dm)">[→${ENV.rooms[goal]?.kr||goal}]</span>`;
+    el.appendChild(row);
+  });
+}
+
+function buildDoorList() {
+  const el = document.getElementById('door-list'); el.innerHTML = '';
+  Object.entries(ENV.doors).forEach(([id, {rooms}]) => {
+    const [a, b] = rooms;
+    const row = document.createElement('div'); row.className = 'dr';
+    row.innerHTML = `<span>${ENV.rooms[a]?.kr||a} ↔ ${ENV.rooms[b]?.kr||b}</span>`+
+      `<span class="db closed" id="door-${id}">닫힘</span>`;
+    el.appendChild(row);
+  });
+}
+
+function buildCfgPanel() {
+  const el = document.getElementById('cfg-display');
+  const init = ENV.initial;
+  let html = `<b>로봇 시작:</b> ${ENV.rooms[init.robot]?.kr||init.robot}<br><br><b>배달:</b><br>`;
+  Object.entries(ENV.objects).forEach(([id, {emoji, kr, start, goal}]) => {
+    html += `${emoji} ${kr}: ${ENV.rooms[start]?.kr||start} → ${ENV.rooms[goal]?.kr||goal}<br>`;
+  });
+  html += '<br><b>초기 문:</b><br>';
+  Object.entries(init.doors || {}).forEach(([id, state]) => {
+    const {rooms} = ENV.doors[id] || {rooms: ['?','?']};
+    html += `${ENV.rooms[rooms[0]]?.kr}↔${ENV.rooms[rooms[1]]?.kr}: ${state==='open'?'열림':'닫힘'}<br>`;
+  });
+  el.innerHTML = html;
+  updateCmpTable();
+}
+
+// ── slider ────────────────────────────────────────────────────────────────────
+function buildSlider() {
+  const s = document.getElementById('tslider');
+  s.max = totalSteps() - 1; s.value = 0;
+}
+function updateSlider(n) {
+  document.getElementById('tslider').value = n;
+  const tot = totalSteps();
+  document.getElementById('sctr').textContent =
+    mode === 'solution' ? `${n} / ${tot-1}` : `${n+1} / ${tot}`;
+}
+document.getElementById('tslider').addEventListener('input', e => {
+  cur = Math.max(0, Math.min(+e.target.value, totalSteps()-1));
+  if (mode==='solution') renderSolution(cur);
+  else                   renderSearch(cur);
+  const tot = totalSteps();
+  document.getElementById('sctr').textContent =
+    mode === 'solution' ? `${cur} / ${tot-1}` : `${cur+1} / ${tot}`;
+});
+
+// ── controls ──────────────────────────────────────────────────────────────────
+function step(d) { render(cur + d); }
+function togglePlay() {
+  playing = !playing;
+  if (playing) {
+    timer = setInterval(() => {
+      if (cur >= totalSteps() - 1) { togglePlay(); return; }
+      render(cur + 1);
+    }, delay);
+  } else clearInterval(timer);
+  document.getElementById('playbtn').textContent = playing ? '⏸' : '▶';
+}
+
+window.addEventListener('keydown', e => {
+  if      (e.key === 'ArrowRight' || e.key === 'l') step(1);
+  else if (e.key === 'ArrowLeft'  || e.key === 'h') step(-1);
+  else if (e.key === ' ') { e.preventDefault(); togglePlay(); }
+  else if (e.key === 's' || e.key === 'S') setMode(mode === 'solution' ? 'search' : 'solution');
+  else if (e.key === '1') loadHeuristic('h0');
+  else if (e.key === '2') loadHeuristic('h1');
+  else if (e.key === '3') loadHeuristic('h2');
+  else if (e.key === '4') loadHeuristic('h3');
+});
+window.addEventListener('resize', () => { if (mode === 'search') renderTree(cur); });
+</script>
+</body>
+</html>
